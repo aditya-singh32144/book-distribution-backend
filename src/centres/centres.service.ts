@@ -71,4 +71,58 @@ export class CentresService {
       'Could not generate a unique centre code.',
     );
   }
+
+  async findOrCreateByArea(params: {
+    city: string;
+    state: string;
+    createdBy: Types.ObjectId;
+    session: ClientSession;
+  }): Promise<CentreDocument> {
+    const cleanCity = params.city.trim().replace(/\s+/g, ' ');
+    const cleanState = params.state.trim().replace(/\s+/g, ' ');
+    const areaKey = `${cleanCity.toLowerCase()}|${cleanState.toLowerCase()}`;
+
+    const existing = await this.centreModel
+      .findOne({ areaKey }, null, { session: params.session })
+      .exec();
+    if (existing) {
+      return existing;
+    }
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const code = this.generateCode();
+      try {
+        const [created] = await this.centreModel.create(
+          [
+            {
+              name: `${cleanCity}, ${cleanState}`,
+              code,
+              areaKey,
+              createdBy: params.createdBy,
+            },
+          ],
+          { session: params.session },
+        );
+        return created;
+      } catch (err: unknown) {
+        const mongoErr = err as { code?: number; keyPattern?: Record<string, unknown> };
+        if (mongoErr?.code === 11000) {
+          if (mongoErr.keyPattern && 'areaKey' in mongoErr.keyPattern) {
+            const raced = await this.centreModel
+              .findOne({ areaKey }, null, { session: params.session })
+              .exec();
+            if (raced) return raced;
+          }
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw new AppException(
+      500,
+      ErrorCode.INTERNAL_ERROR,
+      'Could not assign area centre.',
+    );
+  }
 }

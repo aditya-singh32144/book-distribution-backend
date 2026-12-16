@@ -162,10 +162,10 @@ export class RegisterDto {
   @IsNotEmpty()
   confirmPassword!: string;
 
+  @IsOptional()
   @ValidateNested()
   @Type(() => CentreChoiceDto)
-  @IsNotEmpty()
-  centre!: CentreChoiceDto;
+  centre?: CentreChoiceDto;
 
   @IsOptional()
   @IsString()

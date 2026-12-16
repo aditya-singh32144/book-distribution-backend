@@ -213,18 +213,26 @@ export class AuthService implements OnModuleInit {
         let centre: CentreDocument;
         let role: UserRole;
 
-        if (dto.centre.mode === 'create') {
+        if (dto.centre?.mode === 'create') {
           centre = await this.centresService.createCentre({
             name: dto.centre.name!,
             createdBy: userId,
             session: dbSession,
           });
           role = 'admin';
-        } else {
+        } else if (dto.centre?.mode === 'join') {
           centre = await this.centresService.findByCode(
             dto.centre.code!,
             dbSession,
           );
+          role = 'devotee';
+        } else {
+          centre = await this.centresService.findOrCreateByArea({
+            city: dto.address.city,
+            state: dto.address.state,
+            createdBy: userId,
+            session: dbSession,
+          });
           role = 'devotee';
         }
 

@@ -13,6 +13,9 @@ export class Centre {
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
   createdBy!: Types.ObjectId;
+
+  @Prop({ type: String, required: false, unique: true, sparse: true, trim: true })
+  areaKey?: string;
 }
 
 export const CentreSchema = SchemaFactory.createForClass(Centre);
