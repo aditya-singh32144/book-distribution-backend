@@ -58,20 +58,23 @@ export class VerifyEmailOtpDto {
 }
 
 export class AddressDto {
+  @IsOptional()
   @IsString()
   @Transform(trimString)
-  @Length(1, 50)
-  houseNumber!: string;
+  @Length(0, 50)
+  houseNumber?: string;
 
+  @IsOptional()
   @IsString()
   @Transform(trimString)
-  @Length(2, 100)
-  street!: string;
+  @Length(0, 100)
+  street?: string;
 
+  @IsOptional()
   @IsString()
   @Transform(trimString)
-  @Length(2, 100)
-  area!: string;
+  @Length(0, 100)
+  area?: string;
 
   @IsString()
   @Transform(trimString)

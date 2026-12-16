@@ -6,13 +6,13 @@ export type AccountStatus = 'active' | 'suspended';
 
 @Schema({ _id: false })
 export class UserAddress {
-  @Prop({ required: true, trim: true })
+  @Prop({ required: false, default: '', trim: true })
   houseNumber!: string;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ required: false, default: '', trim: true })
   street!: string;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ required: false, default: '', trim: true })
   area!: string;
 
   @Prop({ required: true, trim: true })
