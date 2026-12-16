@@ -549,7 +549,7 @@ describe('Book Distribution Auth Backend (e2e)', () => {
       .send({ email: 'ghost@example.com' });
     expect(unknownSend.status).toBe(200);
     expect(unknownSend.body.message).toBe(
-      'Agar ye email registered hai to OTP bheja gaya hai',
+      'If this email is registered, an OTP has been sent.',
     );
     expect(mailMock.sent.some((m) => m.to === 'ghost@example.com')).toBe(false);
 

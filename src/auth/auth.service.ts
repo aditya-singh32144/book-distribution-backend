@@ -486,7 +486,7 @@ export class AuthService implements OnModuleInit {
     });
 
     return {
-      message: 'Agar ye email registered hai to OTP bheja gaya hai',
+      message: 'If this email is registered, an OTP has been sent.',
     };
   }
 
