@@ -25,4 +25,6 @@ export const envValidationSchema = Joi.object({
   CORS_ORIGINS: Joi.string().default('http://localhost:3000'),
   TRUST_PROXY: Joi.boolean().default(false),
   FIREBASE_SERVICE_ACCOUNT_JSON: Joi.string().allow('').optional(),
+  GOOGLE_SHEET_ID: Joi.string().allow('').optional(),
+  GOOGLE_SHEET_SYNC_INTERVAL_MS: Joi.number().integer().min(60000).default(300000),
 });

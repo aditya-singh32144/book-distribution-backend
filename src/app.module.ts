@@ -12,6 +12,7 @@ import { MailModule } from './mail/mail.module';
 import { OtpModule } from './otp/otp.module';
 import { RateLimitModule } from './ratelimit/ratelimit.module';
 import { SessionsModule } from './sessions/sessions.module';
+import { SheetsModule } from './sheets/sheets.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -38,6 +39,7 @@ import { UsersModule } from './users/users.module';
     SessionsModule,
     UsersModule,
     CentresModule,
+    SheetsModule,
     AuthModule,
     HealthModule,
   ],

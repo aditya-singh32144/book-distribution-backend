@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import * as argon2 from 'argon2';
@@ -12,6 +12,7 @@ import { normalizeEmail } from '../common/validation/validation.constants';
 import { OtpService } from '../otp/otp.service';
 import { RateLimitService } from '../ratelimit/ratelimit.service';
 import { SessionsService, TokenPair } from '../sessions/sessions.service';
+import { SheetsSyncService } from '../sheets/sheets-sync.service';
 import { User, UserDocument, UserRole } from '../users/schemas/user.schema';
 import {
   ForgotPasswordResetDto,
@@ -67,6 +68,7 @@ export class AuthService implements OnModuleInit {
     private readonly sessionsService: SessionsService,
     private readonly rateLimitService: RateLimitService,
     private readonly config: ConfigService,
+    @Optional() private readonly sheetsSyncService?: SheetsSyncService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -285,6 +287,22 @@ export class AuthService implements OnModuleInit {
         };
       });
 
+      if (this.sheetsSyncService && result.user?.id) {
+        const freshUser = await this.userModel.findById(result.user.id).exec();
+        const freshCentre = freshUser
+          ? await this.centreModel.findById(freshUser.centreId).exec()
+          : null;
+        if (freshUser && freshCentre) {
+          await this.sheetsSyncService
+            .syncUserProfileFromSheet(freshUser)
+            .catch(() => undefined);
+          result = {
+            ...result,
+            user: this.toPublicUser(freshUser, freshCentre),
+          };
+        }
+      }
+
       return result;
     } catch (err: unknown) {
       if (err instanceof AppException) throw err;
@@ -387,6 +405,11 @@ export class AuthService implements OnModuleInit {
 
     user.lastLoginAt = new Date();
     await user.save();
+    if (this.sheetsSyncService) {
+      await this.sheetsSyncService
+        .syncUserProfileFromSheet(user)
+        .catch(() => undefined);
+    }
 
     const tokens = await this.sessionsService.createSession({
       userId: user._id,
@@ -543,6 +566,11 @@ export class AuthService implements OnModuleInit {
     try {
       const user = await this.userModel.findById(uid).exec();
       if (user) {
+        if (this.sheetsSyncService) {
+          await this.sheetsSyncService
+            .syncUserProfileFromSheet(user)
+            .catch(() => undefined);
+        }
         const firestore = this.firebaseApp.firestore();
         const centreId = user.centreId?.toString() ?? '';
         if (centreId) {
