@@ -445,6 +445,11 @@ export class AuthService implements OnModuleInit {
         'Centre not found.',
       );
     }
+    if (this.sheetsSyncService) {
+      await this.sheetsSyncService
+        .syncUserProfileFromSheet(user)
+        .catch(() => undefined);
+    }
     return { user: this.toPublicUser(user, centre) };
   }
 
@@ -485,6 +490,11 @@ export class AuthService implements OnModuleInit {
         ErrorCode.CENTRE_NOT_FOUND,
         'Centre not found.',
       );
+    }
+    if (this.sheetsSyncService) {
+      await this.sheetsSyncService
+        .syncUserProfileFromSheet(user)
+        .catch(() => undefined);
     }
     return { user: this.toPublicUser(user, centre) };
   }
