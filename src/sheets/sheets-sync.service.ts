@@ -239,8 +239,9 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
     }
 
     for (const item of devotees) {
+      const tenDigits = item.phoneNumber.replace('+91', '');
       const users = await this.userModel
-        .find({ mobileNumber: item.phoneNumber })
+        .find({ mobileNumber: { $regex: `${tenDigits}$` } })
         .exec();
 
       if (users.length > 0) {
@@ -248,42 +249,47 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
         for (const user of users) {
           await this.applyParsedDevoteeToUser(user, item);
         }
-        continue;
       }
 
-      // Sync unregistered sheet devotees to Firestore under placeholder IDs
-      // so the full temple leaderboard & marathon totals are visible immediately.
+      // Sync unregistered sheet devotees to Firestore for every centre
+      // (skipping any centre that already has a registered user with this phone)
+      // so every area admin (e.g. Lucknow) sees all devotees & campaign totals.
       if (firestore && centres.length > 0) {
-        const tenDigits = item.phoneNumber.replace('+91', '');
-        const placeholderUid = `sheet_${tenDigits}`;
-        const primaryCentreId = centres[0]._id.toString();
-
-        await firestore
-          .collection('users')
-          .doc(placeholderUid)
-          .set(
-            {
-              name: item.name,
-              phone: item.phoneNumber,
-              role: 'devotee',
-              centreId: primaryCentreId,
-              teamId: item.teamClass || null,
-              photoUrl: null,
-              active: true,
-              dailyTarget: item.dailyTarget,
-              facilitator: item.facilitator,
-              source: 'google_sheet',
-            },
-            { merge: true },
-          );
-
-        await this.writeSheetDailyStatsToFirestore(
-          firestore,
-          primaryCentreId,
-          placeholderUid,
-          item.name,
-          item.dailyCounts,
+        const registeredCentreIds = new Set(
+          users.map((u) => u.centreId.toString()),
         );
+        for (const centre of centres) {
+          const cid = centre._id.toString();
+          if (registeredCentreIds.has(cid)) continue;
+
+          const placeholderUid = `${cid}_sheet_${tenDigits}`;
+          await firestore
+            .collection('users')
+            .doc(placeholderUid)
+            .set(
+              {
+                name: item.name,
+                phone: item.phoneNumber,
+                role: 'devotee',
+                centreId: cid,
+                teamId: item.teamClass || null,
+                photoUrl: null,
+                active: true,
+                dailyTarget: item.dailyTarget,
+                facilitator: item.facilitator,
+                source: 'google_sheet',
+              },
+              { merge: true },
+            );
+
+          await this.writeSheetDailyStatsToFirestore(
+            firestore,
+            cid,
+            placeholderUid,
+            item.name,
+            item.dailyCounts,
+          );
+        }
       }
     }
 
@@ -369,26 +375,30 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
       item.dailyCounts,
     );
 
-    // Clean up placeholder sheet_<10digits> profile/stats if present.
+    // Clean up placeholder sheet_<10digits> and <centreId>_sheet_<10digits> if present.
     const tenDigits = item.phoneNumber.replace('+91', '');
-    const placeholderUid = `sheet_${tenDigits}`;
-    await firestore
-      .collection('users')
-      .doc(placeholderUid)
-      .delete()
-      .catch(() => undefined);
+    for (const placeholderUid of [
+      `sheet_${tenDigits}`,
+      `${centreId}_sheet_${tenDigits}`,
+    ]) {
+      await firestore
+        .collection('users')
+        .doc(placeholderUid)
+        .delete()
+        .catch(() => undefined);
 
-    const staleStats = await firestore
-      .collection('dailyStats')
-      .where('devoteeId', '==', placeholderUid)
-      .get()
-      .catch(() => null);
-    if (staleStats && !staleStats.empty) {
-      const batch = firestore.batch();
-      for (const doc of staleStats.docs) {
-        batch.delete(doc.ref);
+      const staleStats = await firestore
+        .collection('dailyStats')
+        .where('devoteeId', '==', placeholderUid)
+        .get()
+        .catch(() => null);
+      if (staleStats && !staleStats.empty) {
+        const batch = firestore.batch();
+        for (const doc of staleStats.docs) {
+          batch.delete(doc.ref);
+        }
+        await batch.commit().catch(() => undefined);
       }
-      await batch.commit().catch(() => undefined);
     }
   }
 
