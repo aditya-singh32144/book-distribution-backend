@@ -537,6 +537,61 @@ export class AuthService implements OnModuleInit {
     }
 
     const firebaseToken = await this.firebaseApp.auth().createCustomToken(uid);
+
+    // Ensure Firestore user & centre profiles exist so Firestore security rules
+    // (e.g. isSameCentreActiveUser) allow offline/online sync immediately.
+    try {
+      const user = await this.userModel.findById(uid).exec();
+      if (user) {
+        const firestore = this.firebaseApp.firestore();
+        const centreId = user.centreId?.toString() ?? '';
+        if (centreId) {
+          const centre = await this.centreModel.findById(centreId).exec();
+          if (centre) {
+            const centreRef = firestore.collection('centres').doc(centreId);
+            const centreSnap = await centreRef.get();
+            if (!centreSnap.exists) {
+              await centreRef.set({
+                name: centre.name,
+                code: centre.code,
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+              });
+            }
+          }
+        }
+
+        const userRef = firestore.collection('users').doc(uid);
+        const userSnap = await userRef.get();
+        if (!userSnap.exists) {
+          await userRef.set({
+            name: user.fullName,
+            phone: user.mobileNumber,
+            role: user.role,
+            centreId,
+            teamId: user.teamId ?? null,
+            photoUrl: user.photoUrl ?? null,
+            active: user.accountStatus === 'active',
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        } else {
+          await userRef.set(
+            {
+              name: user.fullName,
+              phone: user.mobileNumber,
+              role: user.role,
+              centreId,
+              active: user.accountStatus === 'active',
+            },
+            { merge: true },
+          );
+        }
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Failed to sync Firestore profile for uid=${uid}: ${(err as Error).message}`,
+      );
+    }
+
     return { firebaseToken };
   }
 }
