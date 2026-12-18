@@ -34,6 +34,10 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
   private creds: ServiceAccountCreds | null = null;
   private syncTimer: NodeJS.Timeout | null = null;
   private syncing = false;
+  private lastSyncAt: string | null = null;
+  private lastSyncedCount = 0;
+  private lastMatchedUsers = 0;
+  private lastError: string | null = null;
 
   constructor(
     private readonly config: ConfigService,
@@ -77,17 +81,32 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
 
     // Run initial sync asynchronously so app startup never blocks.
     void this.syncNow().catch((err) => {
-      this.logger.warn(`Initial Google Sheet sync failed: ${(err as Error).message}`);
+      this.lastError = (err as Error).message;
+      this.logger.warn(`Initial Google Sheet sync failed: ${this.lastError}`);
     });
 
     const intervalMs =
       this.config.get<number>('GOOGLE_SHEET_SYNC_INTERVAL_MS') ?? 300_000;
     this.syncTimer = setInterval(() => {
       void this.syncNow().catch((err) => {
-        this.logger.warn(`Periodic Google Sheet sync failed: ${(err as Error).message}`);
+        this.lastError = (err as Error).message;
+        this.logger.warn(`Periodic Google Sheet sync failed: ${this.lastError}`);
       });
     }, intervalMs);
     this.syncTimer.unref();
+  }
+
+  getSyncStatus() {
+    return {
+      hasSheetId: this.getSheetId().length > 0,
+      hasCreds: this.creds !== null,
+      hasFirestore: this.firebaseApp !== null,
+      syncing: this.syncing,
+      lastSyncAt: this.lastSyncAt,
+      lastSyncedCount: this.lastSyncedCount,
+      lastMatchedUsers: this.lastMatchedUsers,
+      lastError: this.lastError,
+    };
   }
 
   onModuleDestroy(): void {
@@ -201,10 +220,17 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
       }
 
       const matchedUsers = await this.reconcileUsersAndFirestore(devotees);
+      this.lastSyncAt = now.toISOString();
+      this.lastSyncedCount = devotees.length;
+      this.lastMatchedUsers = matchedUsers;
+      this.lastError = null;
       this.logger.log(
         `Google Sheet sync complete: ${devotees.length} devotees synced, ${matchedUsers} registered users linked.`,
       );
       return { syncedCount: devotees.length, matchedUsers };
+    } catch (err) {
+      this.lastError = (err as Error).message;
+      throw err;
     } finally {
       this.syncing = false;
     }
