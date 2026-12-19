@@ -334,10 +334,13 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Matches a logged-in or newly registered user by `mobileNumber` against
-   * the synced Google Sheet roster and updates their profile & Firestore data.
+   * Fast (~5ms) MongoDB-only profile sync from `sheetDevotees`, plus
+   * non-blocking background Firestore sync so login/register/me stay instant.
    */
-  async syncUserProfileFromSheet(user: UserDocument): Promise<void> {
+  async syncUserProfileFromSheet(
+    user: UserDocument,
+    options: { awaitFirestore?: boolean } = {},
+  ): Promise<void> {
     const normalized = normalizeSheetPhone(user.mobileNumber);
     if (!normalized) return;
 
@@ -346,6 +349,19 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
       .exec();
     if (!sheetDoc) return;
 
+    let changed = false;
+    if (sheetDoc.name && user.fullName !== sheetDoc.name) {
+      user.fullName = sheetDoc.name;
+      changed = true;
+    }
+    if (sheetDoc.teamClass && user.teamId !== sheetDoc.teamClass) {
+      user.teamId = sheetDoc.teamClass;
+      changed = true;
+    }
+    if (changed) {
+      await user.save();
+    }
+
     const dailyCountsObj: Record<string, number> = {};
     if (sheetDoc.dailyCounts) {
       for (const [k, v] of sheetDoc.dailyCounts.entries()) {
@@ -353,7 +369,7 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    await this.applyParsedDevoteeToUser(user, {
+    const parsedItem: ParsedSheetDevotee = {
       phoneNumber: sheetDoc.phoneNumber,
       name: sheetDoc.name,
       facilitator: sheetDoc.facilitator,
@@ -361,7 +377,21 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
       dailyTarget: sheetDoc.dailyTarget,
       totalDistributed: sheetDoc.totalDistributed,
       dailyCounts: dailyCountsObj,
-    });
+    };
+
+    const firestoreTask = this.syncUserFirestoreOnly(user, parsedItem).catch(
+      (err) => {
+        this.logger.warn(
+          `Background Firestore sync failed for uid=${user._id.toString()}: ${(err as Error).message}`,
+        );
+      },
+    );
+
+    if (options.awaitFirestore) {
+      await firestoreTask;
+    } else {
+      void firestoreTask;
+    }
   }
 
   private async applyParsedDevoteeToUser(
@@ -380,6 +410,14 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
     if (changed) {
       await user.save();
     }
+
+    await this.syncUserFirestoreOnly(user, item);
+  }
+
+  private async syncUserFirestoreOnly(
+    user: UserDocument,
+    item: ParsedSheetDevotee,
+  ): Promise<void> {
 
     const firestore = this.firebaseApp?.firestore() ?? null;
     if (!firestore) return;

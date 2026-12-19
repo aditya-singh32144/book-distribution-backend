@@ -578,7 +578,7 @@ export class AuthService implements OnModuleInit {
       const user = await this.userModel.findById(uid).exec();
       if (user) {
         if (this.sheetsSyncService) {
-          await this.sheetsSyncService
+          void this.sheetsSyncService
             .syncUserProfileFromSheet(user)
             .catch(() => undefined);
         }
