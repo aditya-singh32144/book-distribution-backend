@@ -301,6 +301,7 @@ export class AuthService implements OnModuleInit {
             user: this.toPublicUser(freshUser, freshCentre),
           };
         }
+        void this.sheetsSyncService.syncNow().catch(() => undefined);
       }
 
       return result;

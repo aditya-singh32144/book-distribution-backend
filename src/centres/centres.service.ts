@@ -78,7 +78,15 @@ export class CentresService {
     createdBy: Types.ObjectId;
     session: ClientSession;
   }): Promise<CentreDocument> {
-    const cleanCity = params.city.trim().replace(/\s+/g, ' ');
+    var cleanCity = params.city.trim().replace(/\s+/g, ' ');
+    const lowerCity = cleanCity.toLowerCase();
+    if (
+      ['lucknow', 'lukhnow', 'luckhnow', 'lakhnow', 'lakhnau', 'lko'].includes(
+        lowerCity,
+      )
+    ) {
+      cleanCity = 'Lucknow';
+    }
     const cleanState = params.state.trim().replace(/\s+/g, ' ');
     const areaKey = `${cleanCity.toLowerCase()}|${cleanState.toLowerCase()}`;
 
