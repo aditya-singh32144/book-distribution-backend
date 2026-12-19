@@ -51,6 +51,7 @@ export interface PublicUserDto {
 
 export interface AuthResponseDto extends TokenPair {
   user: PublicUserDto;
+  firebaseToken?: string;
 }
 
 @Injectable()
@@ -304,6 +305,17 @@ export class AuthService implements OnModuleInit {
         void this.sheetsSyncService.syncNow().catch(() => undefined);
       }
 
+      if (this.firebaseApp && result.user?.id) {
+        try {
+          const firebaseToken = await this.firebaseApp
+            .auth()
+            .createCustomToken(result.user.id);
+          result = { ...result, firebaseToken };
+        } catch {
+          // Non-fatal: client can fetch /auth/firebase-token if needed.
+        }
+      }
+
       return result;
     } catch (err: unknown) {
       if (err instanceof AppException) throw err;
@@ -419,9 +431,21 @@ export class AuthService implements OnModuleInit {
       deviceName: dto.deviceName,
     });
 
+    let firebaseToken: string | undefined;
+    if (this.firebaseApp) {
+      try {
+        firebaseToken = await this.firebaseApp
+          .auth()
+          .createCustomToken(user._id.toString());
+      } catch {
+        // Non-fatal: client can fetch /auth/firebase-token if needed.
+      }
+    }
+
     return {
       user: this.toPublicUser(user, centre),
       ...tokens,
+      ...(firebaseToken ? { firebaseToken } : {}),
     };
   }
 
