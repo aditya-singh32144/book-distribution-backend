@@ -1,5 +1,5 @@
 export interface ParsedSheetDevotee {
-  phoneNumber: string; // +91XXXXXXXXXX
+  phoneNumber: string | null; // +91XXXXXXXXXX, or null if missing in sheet
   name: string;
   facilitator: string;
   teamClass: string;
@@ -103,8 +103,9 @@ export function parseDistributionLogRows(rows: string[][]): ParsedSheetDevotee[]
 
     const name = (row[nameCol] ?? '').trim();
     const phone = normalizeSheetPhone(row[phoneCol]);
-    if (!name || !phone || seenPhones.has(phone)) continue;
-    seenPhones.add(phone);
+    if (!name) continue;
+    if (phone && seenPhones.has(phone)) continue;
+    if (phone) seenPhones.add(phone);
 
     const facilitator =
       facilitatorCol >= 0 ? (row[facilitatorCol] ?? '').trim() : '';

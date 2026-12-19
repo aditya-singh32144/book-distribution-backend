@@ -202,6 +202,7 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
       const now = new Date();
 
       for (const item of devotees) {
+        if (!item.phoneNumber) continue;
         await this.sheetDevoteeModel.findOneAndUpdate(
           { phoneNumber: item.phoneNumber },
           {
@@ -265,10 +266,14 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
     }
 
     for (const item of devotees) {
-      const tenDigits = item.phoneNumber.replace('+91', '');
-      const users = await this.userModel
-        .find({ mobileNumber: { $regex: `${tenDigits}$` } })
-        .exec();
+      const tenDigits = item.phoneNumber
+        ? item.phoneNumber.replace('+91', '')
+        : null;
+      const users = tenDigits
+        ? await this.userModel
+            .find({ mobileNumber: { $regex: `${tenDigits}$` } })
+            .exec()
+        : [];
 
       if (users.length > 0) {
         matchedCount += users.length;
@@ -277,25 +282,31 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      // Sync unregistered sheet devotees to Firestore for every centre
-      // (skipping any centre that already has a registered user with this phone)
-      // so every area admin (e.g. Lucknow) sees all devotees & campaign totals.
+      // Sync unregistered sheet devotees (including rows without a phone number yet)
+      // to Firestore for every centre so every area admin sees all devotees.
       if (firestore && centres.length > 0) {
         const registeredCentreIds = new Set(
           users.map((u) => u.centreId.toString()),
         );
+        const nameSlug = item.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, '')
+          .slice(0, 32);
+        const keySuffix = tenDigits ?? `nophone_${nameSlug || 'devotee'}`;
+
         for (const centre of centres) {
           const cid = centre._id.toString();
           if (registeredCentreIds.has(cid)) continue;
 
-          const placeholderUid = `${cid}_sheet_${tenDigits}`;
+          const placeholderUid = `${cid}_sheet_${keySuffix}`;
           await firestore
             .collection('users')
             .doc(placeholderUid)
             .set(
               {
                 name: item.name,
-                phone: item.phoneNumber,
+                phone: item.phoneNumber ?? '',
                 role: 'devotee',
                 centreId: cid,
                 teamId: item.teamClass || null,
@@ -376,13 +387,14 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
     const uid = user._id.toString();
     const centreId = user.centreId.toString();
 
+    const phoneStr = item.phoneNumber ?? user.mobileNumber;
     await firestore
       .collection('users')
       .doc(uid)
       .set(
         {
           name: item.name,
-          phone: item.phoneNumber,
+          phone: phoneStr,
           role: user.role,
           centreId,
           teamId: item.teamClass || user.teamId || null,
@@ -402,7 +414,7 @@ export class SheetsSyncService implements OnModuleInit, OnModuleDestroy {
     );
 
     // Clean up placeholder sheet_<10digits> and <centreId>_sheet_<10digits> if present.
-    const tenDigits = item.phoneNumber.replace('+91', '');
+    const tenDigits = phoneStr.replace('+91', '');
     for (const placeholderUid of [
       `sheet_${tenDigits}`,
       `${centreId}_sheet_${tenDigits}`,
